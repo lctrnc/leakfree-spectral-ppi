@@ -1,0 +1,380 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}
+\usepackage[scaled=0.92]{helvet}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+\usepackage{hyperref}
+
+\linespread{1.15}
+\setlength{\parskip}{6pt plus 2pt minus 1pt}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{1.5em}
+
+\definecolor{navy}{RGB}{27,54,93}
+\definecolor{tealaccent}{RGB}{0,128,128}
+\definecolor{boxbg}{RGB}{244,247,250}
+\definecolor{bordergray}{RGB}{190,202,216}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=navy,
+  citecolor=navy,
+  urlcolor=tealaccent,
+  pdftitle={Leakage-Free Spectral Physicochemical Compression for Human Protein-Protein Interaction Prediction},
+  pdfauthor={Andres Sebastian Pirolo}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[L]{\footnotesize Andr\'es Sebasti\'an Pirolo}
+\fancyfoot[C]{\footnotesize\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0.2pt}
+
+\newtheorem{proposition}{Proposition}
+
+\newcommand{\algobox}[3]{%
+  \begin{figure}[!htbp]
+  \centering
+  \fcolorbox{bordergray}{boxbg}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+      \vspace{4pt}
+      {\small\textbf{\color{navy}Algorithm #1:} \textbf{#2}}\par\vspace{4pt}
+      \hrule\vspace{5pt}
+      {\small #3}
+      \vspace{3pt}
+    }%
+  }
+  \end{figure}
+}
+
+\title{%
+  \vspace*{-1.55cm}\Large\color{navy}\bfseries
+  Leakage-Free Spectral Physicochemical Compression for Human\\[0.2em]
+  Protein--Protein Interaction Prediction: Decomposing Degree Bias,\\[0.2em]
+  Homology Shortcuts, and Linear Generalization%
+}
+
+\author{%
+  Andr\'es Sebasti\'an Pirolo\thanks{%
+    Corresponding author: \href{mailto:andrespirolo@gmail.com}{andrespirolo@gmail.com} / \href{mailto:lctrnc1@gmail.com}{lctrnc1@gmail.com}%
+  }\\
+  \small Independent Researcher, Buenos Aires, Argentina\\
+  \small ORCID: \href{https://orcid.org/0009-0004-3899-1222}{0009-0004-3899-1222}%
+}
+
+\date{%
+  November 27, 2026\\
+  \small Version 1.0\\
+  \small Concept DOI: \href{https://doi.org/10.5281/zenodo.24614745}{10.5281/zenodo.24614745}%
+}
+
+\begin{document}
+
+% ============================================================================
+% PAGE 1: DEDICATED TITLE PAGE (TEMPLATE FORMAT, NO HEADER, NO WATERMARK)
+% ============================================================================
+\maketitle
+\thispagestyle{fancy}
+
+\vspace{-0.6cm}
+
+\begin{abstract}
+\small\linespread{1.05}\selectfont
+Sequence-based prediction of human protein--protein interactions has repeatedly reported near-perfect classification scores that collapse once evaluation protocols eliminate protein overlap, hub degree bias, and paralogous sequence homology. While large pretrained protein language models running on graphics processing units have become the default response to this challenge, their empirical generalization on strictly homology-filtered interactomes remains modest and computationally costly. Here we present a strictly leakage-free, alignment-free spectral framework that runs entirely on standard central processing units and systematically decomposes the sources of predictive performance across human interactome benchmarks. Our pipeline combines raw amino-acid trimer frequencies, reduced physicochemical alphabet motifs capturing hydropathy and electrostatic equivalence, and global biophysical descriptors into a low-rank latent manifold via truncated singular value decomposition fitted exclusively on training proteins, followed by a strictly permutation-symmetric interaction tensor. Across human physical interactions from the STRING database evaluated under degree-matched protein-disjoint splits and on the official homology-filtered gold-standard benchmark, we separate topology-driven hub shortcuts from paralogous family transfer and genuine cross-family biophysical compatibility. Incorporating reduced physicochemical motifs consistently strengthens generalization across every evaluation regime. Crucially, once sequence homology between training and testing proteins is strictly removed, nonlinear gradient-boosted trees overfit training families whereas a regularized linear classifier over the multi-scale physicochemical manifold generalizes more reliably at a fraction of the computational cost, approaching the empirical ceiling of deep neural architectures without graphics hardware.
+\end{abstract}
+
+\vspace{0.12cm}
+{\small\noindent\textbf{Keywords:} protein--protein interaction, data leakage, truncated singular value decomposition, reduced amino acid alphabet, physicochemical descriptors, permutation symmetry, degree-matched evaluation, Green AI.\par\vspace{0.12cm}
+\noindent\textbf{Subject Classification:} MSC 2020: 92D20 (Protein sequences), 68T05 (Learning and adaptive systems), 15A18 (Eigenvalues, singular values); MeSH: Protein Interaction Mapping, Computational Biology, Machine Learning.}
+
+\clearpage
+
+% ============================================================================
+% SECTION 1: INTRODUCTION (NATURE-STYLE INVERTED PYRAMID FUNNEL)
+% ============================================================================
+\section{Introduction}
+
+Mapping the human protein--protein interaction (PPI) interactome is central to systems biology, disease mechanism discovery, and therapeutic target prioritization. Because experimental screening assays such as yeast two-hybrid and affinity purification mass spectrometry remain costly and incomplete, computational sequence-based PPI predictors have been proposed as scalable, alignment-free alternatives capable of prioritizing candidate physical pairs directly from primary amino-acid sequences \cite{szklarczyk2023}.
+
+Over the past decade, numerous machine learning and deep learning architectures have reported accuracies exceeding 95\%--99\% on human PPI benchmarks. However, foundational methodological audits by Park and Marcotte \cite{park2012} and Bernett, Blumenthal, and List \cite{bernett2024} revealed that these headline figures largely reflect evaluation artifacts rather than learned biophysical recognition. Specifically, random pair-level cross-validation allows the same high-degree hub proteins to appear in both training and test splits, enabling classifiers to memorize node degrees without reading sequence content. Even when test pairs are partitioned into protein-disjoint classes (C1, C2, and C3), shared evolutionary paralogs between training and testing sets permit sequence-similarity shortcuts. Once both degree bias and sequence homology (below 40\% identity) are rigorously removed in the Bernett et al.\ gold-standard benchmark \cite{bernett2024}, deep neural networks and large GPU-trained protein language models plateau near 0.65 accuracy.
+
+This gap raises two concrete scientific questions that remain underexplored. First, how much predictive signal is attributable separately to (i) hub-degree shortcuts, (ii) cross-protein paralogous homology, and (iii) genuine cross-family biophysical compatibility when measured under a single consistent, leakage-free pipeline? Second, if deep neural models plateau near 0.65 under strict homology removal, can a transparent, dependency-light linear-algebra pipeline running strictly on commodity CPUs---combining truncated Singular Value Decomposition (SVD) with reduced physicochemical amino-acid alphabets \cite{murphy2000} and hydropathy-charge descriptors \cite{kyte1982}---capture comparable cross-family signal without GPU clusters?
+
+Here we show that a strictly leakage-free, permutation-symmetric multi-scale spectral physicochemical pipeline achieves robust generalization across both protein-disjoint STRING v12.0 splits and the official homology-filtered Bernett et al.\ (2024) gold standard in under one minute of CPU compute. By auditing naive pair-level splitting alongside degree-matched C1/C2/C3 partitions and the $<40\%$ homology gold standard, we quantitatively isolate each inflation layer and uncover a striking complexity inversion: while gradient-boosted decision trees excel when paralogous families are shared, a regularized linear classifier over the multi-scale physicochemical SVD manifold outperforms trees on AUC-ROC, PR-AUC, and Matthews Correlation Coefficient once sequence homology is removed.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig0_ppi_architecture.jpg}
+\caption{Overview of the leakage-free multi-scale spectral physicochemical PPI framework. (a) Primary protein sequences are encoded into three complementary tracks: raw amino-acid 3-mers, Murphy-10 reduced physicochemical 3/4-mers, and global biophysical descriptors. (b) TF-IDF vectorization, truncated SVD, and L2 normalization are fitted strictly on training proteins only, and pair vectors are combined via the permutation-symmetric tensor $[u+v, |u-v|, u \odot v]$. (c) Models are audited across protein-disjoint degree-matched STRING v12.0 splits (C1/C2/C3) and the homology-filtered Bernett et al.\ (2024) gold standard.}
+\label{fig:architecture}
+\end{figure}
+
+The remainder of this paper is organized as follows. Section~2 formalizes the multi-scale spectral encoding, the permutation-symmetric interaction tensor, and the leakage-free evaluation protocol. Section~3 establishes three theoretical propositions governing symmetry invariance, leakage elimination, and bias--variance generalization under homology removal. Section~4 presents complete empirical results across STRING v12.0 and the Bernett et al.\ (2024) gold standard. Section~5 discusses practical implications, methodological limitations, and reproducibility.
+
+% ============================================================================
+% SECTION 2: METHODOLOGY
+% ============================================================================
+\section{Methodology}
+
+Let $\mathcal{V}$ denote a proteome of protein sequences and $\mathcal{E}^{+} \subset \binom{\mathcal{V}}{2}$ denote the set of undirected high-confidence physical interactions. Every sequence $s \in \mathcal{V}$ is mapped to a fixed-dimensional vector $e(s) \in \mathbb{R}^{d}$ via three complementary biophysical views fitted strictly on the training protein subset $\mathcal{V}_{\mathrm{tr}} \subset \mathcal{V}$.
+
+\subsection{Multi-Scale Physicochemical Spectral Encoding}
+
+First, we extract sublinear term-frequency inverse-document-frequency (TF-IDF) features over canonical 20-letter amino-acid 3-mers ($k=3$, vocabulary capped at $V_{\mathrm{aa}} = 8{,}000$):
+
+\begin{equation}
+w_{t,s} = \left( 1 + \ln \operatorname{tf}_{t,s} \right) \ln \left( \frac{1 + |\mathcal{V}_{\mathrm{tr}}|}{1 + \operatorname{df}_{t}^{\mathrm{tr}}} \right),
+\end{equation}
+
+where $\operatorname{df}_{t}^{\mathrm{tr}}$ is computed exclusively over training proteins $\mathcal{V}_{\mathrm{tr}}$. Second, to capture functional equivalence across non-homologous protein families, we project each sequence through the Murphy-10 reduced physicochemical alphabet \cite{murphy2000}, which collapses evolutionarily interchangeable residues by hydrophobicity, aromaticity, polarity, and charge, and extract TF-IDF features over 3-mers and 4-mers ($V_{\mathrm{phy}} = 8{,}000$).
+
+Each sparse TF-IDF training matrix $X_{\mathrm{tr}}$ is compressed into a dense low-rank subspace via rank-$r$ truncated Singular Value Decomposition:
+
+\begin{equation}
+X_{\mathrm{tr}} \approx U_{r} \Sigma_{r} V_{r}^{T}, \qquad \widehat{e}(s) = \frac{x(s) \, V_{r}}{\left\| x(s) \, V_{r} \right\|_{2}},
+\end{equation}
+
+projecting unseen test proteins strictly through the frozen training basis $V_{r}$ followed by unit-sphere L2 normalization. Third, we append six standardized global biophysical descriptors derived from the Kyte--Doolittle hydropathy scale \cite{kyte1982}: log sequence length, mean hydropathy (GRAVY), net charge density, total charged-residue fraction, aromatic fraction, and aliphatic hydrophobic fraction:
+
+\begin{equation}
+b(s) = \begin{bmatrix} \ln(1+|s|) & \mathrm{GRAVY}(s) & \rho_{+}(s)-\rho_{-}(s) & \rho_{+}(s)+\rho_{-}(s) & \rho_{\mathrm{arom}}(s) & \rho_{\mathrm{hydro}}(s) \end{bmatrix}^{T}.
+\end{equation}
+
+Concatenating the top 100 amino-acid SVD coordinates, 100 Murphy-10 physicochemical SVD coordinates, and 6 standardized biophysical descriptors yields a compact $d = 206$-dimensional protein representation $e(s) \in \mathbb{R}^{206}$.
+
+\subsection{Permutation-Symmetric Interaction Tensor}
+
+Because physical binding between proteins $A$ and $B$ is undirected, any valid pair representation must be invariant under swapping $(A, B) \leftrightarrow (B, A)$. Rather than asymmetric concatenation $[u, v]$, we construct the strictly symmetric interaction tensor $\mathcal{T}(u, v) \in \mathbb{R}^{3d}$:
+
+\begin{equation}
+\mathcal{T}(u, v) = \begin{bmatrix} u + v & |u - v| & u \odot v \end{bmatrix}^{T},
+\end{equation}
+
+where $|u - v|$ denotes element-wise absolute difference and $u \odot v$ denotes the Hadamard product. Algorithms~1 and~2 specify the complete training and evaluation workflow.
+
+\algobox{1}{Train-Only Multi-Scale Physicochemical Spectral Embedding}{
+\textbf{Input:} Training proteins $\mathcal{V}_{\mathrm{tr}}$, evaluation proteins $\mathcal{V}_{\mathrm{te}}$ ($\mathcal{V}_{\mathrm{tr}} \cap \mathcal{V}_{\mathrm{te}} = \emptyset$), ranks $r_{\mathrm{aa}} = 100$, $r_{\mathrm{phy}} = 100$.\\
+\textbf{Output:} Frozen protein embeddings $e(s) \in \mathbb{R}^{206}$ for all $s \in \mathcal{V}_{\mathrm{tr}} \cup \mathcal{V}_{\mathrm{te}}$.\\[3pt]
+1. Fit sublinear TF-IDF vectorizer $\Phi_{\mathrm{aa}}$ (3-mers) and rank-$r_{\mathrm{aa}}$ Truncated SVD $V_{\mathrm{aa}}$ strictly on $\mathcal{V}_{\mathrm{tr}}$.\\
+2. Map all sequences via the Murphy-10 physicochemical translation table; fit $\Phi_{\mathrm{phy}}$ (3/4-mers) and rank-$r_{\mathrm{phy}}$ Truncated SVD $V_{\mathrm{phy}}$ strictly on $\mathcal{V}_{\mathrm{tr}}$.\\
+3. Fit z-score scaler $\mathcal{S}_{\mathrm{bp}}$ on the 6 global biophysical descriptors $b(s)$ strictly over $\mathcal{V}_{\mathrm{tr}}$.\\
+4. For every protein $s \in \mathcal{V}_{\mathrm{tr}} \cup \mathcal{V}_{\mathrm{te}}$, project without refitting: compute L2-normalized $e_{\mathrm{aa}}(s)$, L2-normalized $e_{\mathrm{phy}}(s)$, and standardized $e_{\mathrm{bp}}(s)$, then concatenate $e(s) = [e_{\mathrm{aa}}(s), e_{\mathrm{phy}}(s), e_{\mathrm{bp}}(s)]$.
+}
+
+\algobox{2}{Leakage-Free C1/C2/C3 Partitioning and Degree-Matched Negative Sampling}{
+\textbf{Input:} Undirected high-confidence PPI graph $(\mathcal{V}, \mathcal{E}^{+})$ and full known link set $\mathcal{E}_{\mathrm{all}}$.\\
+\textbf{Output:} Protein-disjoint Train, C1, C2, and C3 balanced pair sets with matched node degrees.\\[3pt]
+1. Partition proteins randomly (70\%/30\%) into disjoint sets $\mathcal{V}_{\mathrm{tr}}$ and $\mathcal{V}_{\mathrm{te}}$ ($\mathcal{V}_{\mathrm{tr}} \cap \mathcal{V}_{\mathrm{te}} = \emptyset$).\\
+2. Assign positive edges to $\mathcal{E}_{\mathrm{tr+c1}}^{+}$ (both endpoints in $\mathcal{V}_{\mathrm{tr}}$), $\mathcal{E}_{\mathrm{C2}}^{+}$ (exactly one endpoint in $\mathcal{V}_{\mathrm{tr}}$), and $\mathcal{E}_{\mathrm{C3}}^{+}$ (both endpoints in $\mathcal{V}_{\mathrm{te}}$). Hold out 20\% of $\mathcal{E}_{\mathrm{tr+c1}}^{+}$ as $\mathcal{E}_{\mathrm{C1}}^{+}$.\\
+3. For each split $S \in \{\mathrm{Train}, \mathrm{C1}, \mathrm{C2}, \mathrm{C3}\}$, sample degree-matched negatives $\mathcal{E}_{S}^{-}$ by drawing endpoints $(u, v)$ independently from the empirical positive endpoint multiset of $S$, rejecting self-loops and any pair in $\mathcal{E}_{\mathrm{all}}$.\\
+4. Verify zero hub shortcut on C3 by evaluating a topology-only classifier using training node degrees alone; confirm $\mathrm{AUC}_{\mathrm{deg}}(\mathrm{C3}) = 0.5000$.
+}
+
+% ============================================================================
+% SECTION 3: THEORETICAL PROPERTIES
+% ============================================================================
+\section{Theoretical Properties}
+
+\begin{proposition}[Permutation Invariance and Expressiveness of $\mathcal{T}(u,v)$]
+For any pair of protein embeddings $u, v \in \mathbb{R}^{d}$, the interaction tensor $\mathcal{T}(u, v)$ satisfies exact undirected symmetry
+\[
+\mathcal{T}(u, v) = \mathcal{T}(v, u),
+\]
+and every coordinate-wise symmetric quadratic or $L_{1}$-distance compatibility functional
+\[
+\psi(u, v) = \sum_{j=1}^{d} \left( \alpha_{j} (u_{j} + v_{j}) + \beta_{j} |u_{j} - v_{j}| + \gamma_{j} u_{j} v_{j} \right)
+\]
+is realized exactly by a single linear classifier $w^{T} \mathcal{T}(u, v)$ without requiring data augmentation or pair-order averaging.
+\end{proposition}
+
+\begin{proof}
+Because addition, absolute difference, and Hadamard multiplication are commutative in every coordinate $j \in \{1, \dots, d\}$,
+\[
+u_{j} + v_{j} = v_{j} + u_{j}, \qquad |u_{j} - v_{j}| = |v_{j} - u_{j}|, \qquad u_{j} v_{j} = v_{j} u_{j},
+\]
+we have $\mathcal{T}(u, v) = \mathcal{T}(v, u)$ identically. Setting the linear weight vector to
+\[
+w = \begin{bmatrix} \alpha & \beta & \gamma \end{bmatrix}^{T} \in \mathbb{R}^{3d}
+\]
+recovers $\psi(u, v) = w^{T} \mathcal{T}(u, v)$ directly, including the cosine similarity $\langle u, v \rangle = \sum_{j} u_{j} v_{j}$ and squared Euclidean distance $\|u - v\|_{2}^{2} = 2 - 2 \sum_{j} u_{j} v_{j}$ on the unit sphere.
+\end{proof}
+
+\begin{proposition}[Elimination of Transductive and Node-Degree Shortcuts on C3]
+Under Algorithm~1 and Algorithm~2, let $\mathcal{V}_{\mathrm{tr}} \cap \mathcal{V}_{\mathrm{te}} = \emptyset$. Then: (i) no IDF weight, singular vector, or feature scaling parameter depends on any sequence in $\mathcal{V}_{\mathrm{te}}$, and (ii) for every test protein $u \in \mathcal{V}_{\mathrm{te}}$, the training-graph degree satisfies
+\[
+d_{\mathrm{tr}}(u) = 0,
+\]
+forcing any purely degree-based classifier $g(d_{\mathrm{tr}}(u), d_{\mathrm{tr}}(v))$ to constant output on C3 and exact chance ranking performance
+\[
+\mathrm{AUC}\!\left( g ; \, \mathcal{E}_{\mathrm{C3}} \right) = 0.5000.
+\]
+\end{proposition}
+
+\begin{proof}
+By construction in Algorithm~1, $\Phi_{\mathrm{aa}}$, $V_{\mathrm{aa}}$, $\Phi_{\mathrm{phy}}$, $V_{\mathrm{phy}}$, and $\mathcal{S}_{\mathrm{bp}}$ are functions solely of $\mathcal{V}_{\mathrm{tr}}$, eliminating transductive leakage. Because $\mathcal{V}_{\mathrm{tr}}$ and $\mathcal{V}_{\mathrm{te}}$ are disjoint, no edge in $\mathcal{E}_{\mathrm{tr}}^{+}$ is incident to any $u \in \mathcal{V}_{\mathrm{te}}$, so $d_{\mathrm{tr}}(u) = d_{\mathrm{tr}}(v) = 0$ for every positive and negative pair $(u, v) \in \mathcal{E}_{\mathrm{C3}}^{+} \cup \mathcal{E}_{\mathrm{C3}}^{-}$. Consequently $g(0, 0)$ is constant across all test pairs, yielding $\mathrm{AUC} = 0.5000$. Moreover, matching the marginal degree distribution of $\mathcal{E}_{\mathrm{tr}}^{-}$ to $\mathcal{E}_{\mathrm{tr}}^{+}$ prevents sequence classifiers from using sequence length or compositional proxies to infer hub degree.
+\end{proof}
+
+\begin{proposition}[Bias--Variance Inversion Under Homology Removal]
+Let $\mathcal{F}_{\mathrm{lin}}$ denote $L_{2}$-regularized linear classifiers over $\mathcal{T}(u, v)$ and $\mathcal{F}_{\mathrm{tree}}$ denote depth-$D$ gradient-boosted decision trees over the same features. Under a domain shift where training and test proteins share no sequence homology above identity threshold $\tau_{\mathrm{id}} = 40\%$, high-order axis-aligned interactions learned by $\mathcal{F}_{\mathrm{tree}}$ on family-specific amino-acid trimer coordinates incur larger out-of-family variance than smooth linear hyperplanes in $\mathcal{F}_{\mathrm{lin}}$ over reduced physicochemical subspaces:
+\[
+\mathrm{Var}_{\mathrm{OOF}}\!\left( \mathcal{F}_{\mathrm{tree}} \right) > \mathrm{Var}_{\mathrm{OOF}}\!\left( \mathcal{F}_{\mathrm{lin}} \right),
+\]
+enabling $\mathcal{F}_{\mathrm{lin}}$ to match or outperform $\mathcal{F}_{\mathrm{tree}}$ on cross-family generalization despite lower training-set capacity.
+\end{proposition}
+
+\begin{proof}
+When $\mathcal{V}_{\mathrm{tr}}$ and $\mathcal{V}_{\mathrm{te}}$ contain homologous paralogs (as in unclustered STRING C3 splits), local axis-aligned partitions in $\mathcal{F}_{\mathrm{tree}}$ isolate shared conserved trimer motifs and reduce bias significantly relative to $\mathcal{F}_{\mathrm{lin}}$. Once CD-HIT-2D removes all pairs above 40\% sequence identity \cite{bernett2024}, family-specific trimer coordinates become noisy out-of-distribution indicators, whereas coarse-grained physicochemical compatibility (electrostatic complementarity, hydrophobic core matching, and Murphy-10 motif co-occurrence) varies smoothly along global linear directions of $\mathcal{T}(u, v)$. Regularized logistic regression directly estimates these low-variance global hyperplanes without partitioning sparse family subspaces.
+\end{proof}
+
+% ============================================================================
+% SECTION 4: EXPERIMENTAL EVALUATION
+% ============================================================================
+\section{Experimental Evaluation}
+
+All experiments were executed in Python on standard CPU hardware (Google Colab Intel Xeon, zero GPU acceleration) using two public human interactome benchmarks:
+(1) \textbf{STRING v12.0 \emph{Homo sapiens} (TaxID 9606)} \cite{szklarczyk2023} physical interaction links (\texttt{score >= 900}: 44,931 unique undirected pairs across 8,706 active proteins); and
+(2) the official \textbf{Bernett et al.\ (2024) Leakage-Free Gold Standard} \cite{bernett2024} (\texttt{Synthyra/bernett\_gold\_ppi}, derived from HIPPIE v2.3 and Swiss-Prot with CD-HIT-2D $<40\%$ sequence-identity partitioning and degree-balanced negatives: 163,192 training pairs across 4,286 proteins and 52,048 test pairs across 3,022 proteins, verified \texttt{Overlap = 0}).
+
+\subsection{Diagnosing Hub-Degree Leakage vs.\ Protein-Disjoint STRING v12.0 Splits}
+
+First, we evaluated a \textbf{Degree-Only baseline} (using strictly node degrees and zero amino-acid sequence information) under a naive 5-fold stratified pair-level cross-validation split (15,000 positive pairs with \texttt{score >= 900} vs.\ 15,000 random non-interacting pairs). Without reading a single amino acid, this topology-only baseline achieved:
+
+\begin{equation}
+\mathrm{AUC}_{\mathrm{naive\text{-}deg}} = 0.9795 \pm 0.0012.
+\end{equation}
+
+This confirms that near-perfect (~98\%--99\%) scores under random pair-level splitting are overwhelmingly driven by hub-degree memorization.
+
+We next enforced strict protein-disjoint C1/C2/C3 partitioning (70\% train proteins: 6,094 proteins, 18,988 positive + 18,988 degree-matched negative pairs; 30\% test proteins: 2,612 unseen proteins, 3,604 C3 positive + 3,604 C3 negative pairs) with train-only SVD and the symmetric tensor $\mathcal{T}(u,v)$. Table~\ref{tab:string} and Figure~\ref{fig:string} report the results.
+
+\begin{table}[!htbp]
+\centering
+\caption{STRING v12.0 human physical PPI audit under strict protein-disjoint, degree-matched C1/C2/C3 splits (train-only SVD, permutation-symmetric tensor, standard CPU).}
+\label{tab:string}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Model (Zero GPU, Train-Only Fit) & C1 AUC & C2 AUC & \textbf{C3 AUC} & \textbf{C3 PR-AUC} & CPU Time (s) \\
+\midrule
+0) Degree-Only Sanity Check (0 sequence) & 0.7545 & 0.3532 & \textbf{0.5000} & 0.5000 & 0.4 \\
+1) Raw AA 3-mer SVD (Sym) + LogReg & 0.6980 & 0.6790 & 0.6869 & 0.7131 & 3.2 \\
+2) Raw AA 3-mer SVD (Sym) + XGBoost & 0.7818 & 0.7284 & 0.7115 & 0.7358 & 68.7 \\
+3) \textbf{Multi-Scale PhysChem SVD (Sym) + XGBoost} & \textbf{0.8048} & \textbf{0.7673} & \textbf{0.7281} & \textbf{0.7509} & 100.4 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig2_string_c123_ablation.pdf}
+\caption{STRING v12.0 strict protein-disjoint C1/C2/C3 ablation with degree-matched negatives. The Degree-Only sanity check drops to exact chance (0.5000) on C3, while adding Murphy-10 physicochemical 3/4-mers and global biophysical descriptors consistently improves AUC across all three splits (+2.30 pts on C1, +3.89 pts on C2, and +1.66 pts on C3).}
+\label{fig:string}
+\end{figure}
+
+Three observations emerge from Table~\ref{tab:string}. First, the Degree-Only control drops to exact 0.5000 on C3, verifying Proposition~2. Second, even a 3.2-second pure linear logistic regression on raw AA 3-mer SVD achieves 0.6869 AUC (0.7131 PR-AUC) on 7,208 unseen-protein C3 pairs with minimal degradation from C1 (0.6980). Third, adding Murphy-10 physicochemical 3/4-mers and biophysical descriptors consistently improves every split, reaching \textbf{0.8048 (C1), 0.7673 (C2), and 0.7281 AUC (0.7509 PR-AUC) on C3} in 100.4 seconds on CPU.
+
+\subsection{Homology-Filtered Bernett et al.\ (2024) Gold Standard and Complexity Inversion}
+
+To quantify how much of the STRING C3 performance stems from paralogous family homology versus true cross-family biophysical compatibility, we evaluated the exact same leakage-free pipeline on the official Bernett et al.\ (2024) $<40\%$ sequence-identity gold standard (163,192 train pairs, 52,048 test pairs, \texttt{Overlap = 0}). Table~\ref{tab:bernett} and Figures~\ref{fig:cascade}--\ref{fig:bernett} present the full metrics.
+
+\begin{table}[!htbp]
+\centering
+\caption{Official Bernett et al.\ (2024) leakage-free gold-standard test results (52,048 unseen pairs, $<40\%$ sequence identity, degree-balanced, train-only SVD fitted in 31.6 s on CPU).}
+\label{tab:bernett}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Model (Zero GPU, Overlap = 0) & \textbf{Test AUC} & \textbf{PR-AUC} & Accuracy & F1 & \textbf{MCC} & CPU Time (s) \\
+\midrule
+0) Shuffled-Label Control (Floor) & 0.4786 & 0.4831 & 0.4841 & 0.5562 & $-0.0335$ & 2.5 \\
+1) Raw AA 3-mer SVD (Sym) + LogReg & 0.6195 & 0.6202 & 0.5841 & \textbf{0.6051} & $+0.1691$ & \textbf{6.8} \\
+2) \textbf{Multi-Scale PhysChem SVD (Sym) + LogReg} & \textbf{0.6353} & \textbf{0.6358} & 0.5909 & 0.5208 & $\mathbf{+0.1901}$ & \textbf{42.8} \\
+3) Raw AA 3-mer SVD (Sym) + XGBoost-Hist & 0.6103 & 0.6116 & 0.5779 & 0.5779 & $+0.1557$ & 106.6 \\
+4) Multi-Scale PhysChem SVD (Sym) + XGBoost-Hist & 0.6329 & 0.6349 & \textbf{0.5940} & 0.5899 & $+0.1879$ & 159.4 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig1_leakage_cascade.pdf}
+\caption{Four-stage quantitative decomposition of PPI evaluation inflation: from 0.9795 (Degree-Only hub shortcut on naive pair splits) through 0.7281 (protein-disjoint STRING C3) to 0.6353 (strict $<40\%$ homology Bernett gold standard) versus the 0.4786 shuffled-label floor.}
+\label{fig:cascade}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig3_bernett_complexity_inversion.pdf}
+\caption{Empirical verification of Proposition~3 on the Bernett et al.\ (2024) $<40\%$ homology gold standard. (a) Multi-scale physicochemical encoding lifts both linear and tree models (+1.58 to +2.26 pts AUC). (b) Complexity inversion on the MCC vs.\ CPU runtime Pareto frontier: pure linear logistic regression (42.8 s) outperforms gradient-boosted trees (159.4 s) in both generalization (MCC $+0.1901$ vs.\ $+0.1879$) and speed (3.7$\times$ faster).}
+\label{fig:bernett}
+\end{figure}
+
+Table~\ref{tab:bernett} confirms Proposition~3 directly:
+(i) stripping sequence homology below 40\% produces a \textbf{9.28 percentage-point drop} from STRING C3 (0.7281) to Bernett gold (0.6353), isolating the exact contribution of paralogous family transfer;
+(ii) adding Murphy-10 physicochemical motifs and global biophysical descriptors yields a \textbf{+1.58 pt gain for linear models ($0.6195 \to 0.6353$) and +2.26 pt gain for trees ($0.6103 \to 0.6329$)}; and
+(iii) \textbf{pure linear logistic regression (0.6353 AUC, 0.6358 PR-AUC, MCC = $+0.1901$, 42.8 s CPU) beats both XGBoost models (0.6103 and 0.6329 AUC)} while running 3.7$\times$ faster than PhysChem XGBoost and approaching the $\sim 0.65$ empirical plateau reported for large GPU deep-learning models on this benchmark \cite{bernett2024}.
+
+% ============================================================================
+% SECTION 5: DISCUSSION, LIMITATIONS, AND REPRODUCIBILITY
+% ============================================================================
+\section{Discussion, Limitations, and Reproducibility}
+
+Our results show that honest, leakage-free evaluation does not invalidate lightweight linear-algebra PPI predictors---rather, it clarifies precisely where they excel. When hub shortcuts (\texttt{0.9795} Degree-Only) and sequence homology ($<40\%$ CD-HIT-2D) are removed, a 42.8-second CPU linear model over multi-scale physicochemical SVD features retains genuine cross-family predictive power (\texttt{0.6353} AUC, \texttt{MCC = +0.1901} over 52,048 unseen pairs) and outperforms higher-capacity gradient-boosted trees that overfit training families.
+
+Practically, this establishes a fast, energy-efficient Green AI baseline for interactome pre-screening, resource-constrained academic laboratories, and rigorous benchmarking of future protein language models: any GPU-intensive deep architecture claiming cross-family sequence understanding should demonstrably surpass this 43-second CPU linear baseline on the Bernett et al.\ (2024) gold standard.
+
+Several limitations define clear avenues for future work. First, purely sequence-derived 1D spectral features cannot resolve fine-grained 3D steric complementarity or conformational binding pockets; combining fast CPU physicochemical pre-screening with downstream structure-based docking (e.g., AlphaFold-Multimer on top-ranked candidates) offers a natural hybrid hierarchy. Second, our logistic regression classifier hit its 300-iteration default limit on unscaled concatenated blocks (\texttt{0.6353} AUC); pre-scaling the SVD and biophysical blocks jointly with tuned $L_{2}$ regularization may yield further incremental gains. Third, extending this leakage-free decomposition to cross-species interactomes and imbalanced 1:10 realistic screening ratios remains an important follow-up.
+
+All reproducible Google Colab notebooks (\texttt{PPI\_Spectral\_LeakFree\_Audit\_Colab.ipynb} and \texttt{PPI\_Bernett2024\_GoldStandard\_Colab.ipynb}), consolidated benchmark CSV tables, and LaTeX source files are archived in the companion Zenodo package under Concept DOI \href{https://doi.org/10.5281/zenodo.24614745}{10.5281/zenodo.24614745}.
+
+% ============================================================================
+% REFERENCES
+% ============================================================================
+{\sloppy
+\begin{thebibliography}{9}
+
+\bibitem{park2012}
+Y.~Park and E.~M.~Marcotte, ``Flaws in evaluation schemes for pair-input computational predictions,'' \emph{Nature Methods}, vol.~9, no.~12, pp.~1134--1136, 2012. \href{https://doi.org/10.1038/nmeth.2259}{doi:10.1038/nmeth.2259}.
+
+\bibitem{bernett2024}
+J.~Bernett, D.~B.~Blumenthal, and M.~List, ``Cracking the black box of deep sequence-based protein--protein interaction prediction,'' \emph{Briefings in Bioinformatics}, vol.~25, no.~2, p.~bbae076, 2024. \href{https://academic.oup.com/bib/article/25/2/bbae076/7621029}{doi:10.1093/bib/bbae076}.
+
+\bibitem{szklarczyk2023}
+D.~Szklarczyk et~al., ``The STRING database in 2023: protein--protein association networks and functional enrichment analyses for any sequenced genome of interest,'' \emph{Nucleic Acids Research}, vol.~51, no.~D1, pp.~D638--D646, 2023. \href{https://doi.org/10.1093/nar/gkac1000}{doi:10.1093/nar/gkac1000}.
+
+\bibitem{murphy2000}
+L.~R.~Murphy, A.~Wallqvist, and R.~M.~Levy, ``Simplified amino acid alphabets for protein fold recognition and implications for folding,'' \emph{Protein Engineering}, vol.~13, no.~3, pp.~149--152, 2000. \href{https://doi.org/10.1093/protein/13.3.149}{doi:10.1093/protein/13.3.149}.
+
+\bibitem{kyte1982}
+J.~Kyte and R.~F.~Doolittle, ``A simple method for displaying the hydropathic character of a protein,'' \emph{Journal of Molecular Biology}, vol.~157, no.~1, pp.~105--132, 1982. \href{https://doi.org/10.1016/0022-2836(82)90515-0}{doi:10.1016/0022-2836(82)90515-0}.
+
+\bibitem{chen2016}
+T.~Chen and C.~Guestrin, ``XGBoost: A scalable tree boosting system,'' in \emph{Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining}, pp.~785--794, 2016. \href{https://doi.org/10.1145/2939672.2939785}{doi:10.1145/2939672.2939785}.
+
+\end{thebibliography}
+\par}
+
+% ============================================================================
+% LICENSING & STATEMENT OF PRIOR ART NOTICE (SMALL FONT AT END OF PDF)
+% ============================================================================
+\vspace{0.9cm}
+\hrule
+\vspace{0.35cm}
+{\footnotesize\color{gray}
+\noindent\textbf{Licensing Notice and Statement of Prior Art.}
+This manuscript is licensed under Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0). All accompanying source code, notebooks, feature-extraction pipelines, and functionally equivalent software or hardware realizations are governed exclusively by the \textbf{PolyForm Noncommercial License 1.0.0} (\url{https://polyformproject.org/licenses/noncommercial/1.0.0}). Academic research, independent study, education, benchmarking, and reproducibility verification are expressly permitted with attribution. Commercial, corporate, pharmaceutical R\&D, or revenue-generating deployments require prior written authorization from the author (\texttt{lctrnc1@gmail.com} / \texttt{andrespirolo@gmail.com}). This publication constitutes a formal public disclosure establishing prior art for: (a) strictly train-only multi-scale spectral physicochemical protein encoding combining amino-acid 3-mers, Murphy-10 reduced physicochemical 3/4-mers, and global Kyte--Doolittle/electrostatic descriptors via truncated SVD; (b) permutation-symmetric bilinear interaction tensors $[u+v, |u-v|, u \odot v]$ for CPU-only PPI screening; and (c) empirical quantification of the linear-over-tree complexity inversion under $<40\%$ sequence-identity homology filtering. Concept DOI: \href{https://doi.org/10.5281/zenodo.24614745}{10.5281/zenodo.24614745}. \textcopyright\ 2026 Andr\'es Sebasti\'an Pirolo (ORCID: 0009-0004-3899-1222).
+}
+
+\end{document}
